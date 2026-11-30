@@ -36,7 +36,26 @@ function movesForPokemon(name,isEvolutionLoadout=false){
  }
  return out;
 }
-function hasTrigger(loadout){return (loadout?.moves||[]).map(hydrateMove).find(m=>m.action==='evolve')||null}
+function evolutionOnlyNames(legacy=chronicleMode){
+ // Use the current catalogue, so newly published evolution cards follow the
+ // same rule automatically. Edition-specific targets stay separate.
+ return new Set(legacy?Object.values(CHRONICLE_DB.movePools).flat().filter(m=>m.action==='evolve').flatMap(m=>m.targets||[]):[]);
+}
+function startingPokemonNames(legacy=chronicleMode){const evolved=evolutionOnlyNames(legacy);return (legacy?allChronicleNames():DATA.order).filter(name=>!evolved.has(name))}
+function startingLoadoutError(p){return p?.pokemon&&evolutionOnlyNames().has(p.pokemon)?'Choose its preceding Pokémon and select Evolve to unlock this form.':''}
+function hasTrigger(loadout){return (loadout?.moves||[]).map(hydrateMove).find(m=>m?.action==='evolve'&&sharesLegacyMoves(loadout?.pokemon,m.owner))||null}
+function loadoutPokemonOptions(p,index=-1){
+ if(index<0)return startingPokemonNames();
+ const loads=p?.evolutionLoadouts||[];
+ if(!chronicleMode||!startingPokemonNames().includes(p?.pokemon)||!Number.isInteger(index)||index>=loads.length)return [];
+ if(loads[index]?.kind==='eevee-alternate')return index>0&&allowsEeveeAlternates(p)?availableEeveeForms(p,loads[index]):[];
+ for(let i=0;i<=index;i++){
+  const previous=i?loads[i-1]:p,targets=(hasTrigger(previous)?.targets||[]).filter(name=>allChronicleNames().includes(name));
+  if(i===index)return targets;
+  if(!targets.includes(loads[i]?.pokemon))return [];
+ }
+ return [];
+}
 function isEevee(name){return legacyNameKey(name)==='eevee'}
 function isEeveeDevolve(move){const m=hydrateMove(move);return m?.action==='devolve'&&m.targets?.some(isEevee)}
 function eeveeEvolutionTargets(p){return isEevee(p?.pokemon)?(hasTrigger(p)?.targets||[]):[]}
@@ -217,6 +236,7 @@ function resizeRoyale(count){
  active=Math.min(active,count-1);tableView=false;renderBuilder();
 }
 function setupError(){
+ const invalid=players.find(p=>startingLoadoutError(p));if(invalid)return pokemonLabel(invalid.pokemon)+': '+startingLoadoutError(invalid);
  if(isLeagueFormat())return leagueSetupError();
  if(players.length!==formatDefinition().units.length||!players.every(isComplete))return 'Complete each Pokémon and all of its four-move loadouts first.';
  if(battleFormat==='team'){
@@ -227,7 +247,7 @@ function setupError(){
  }
  return '';
 }
-function isComplete(p){if(!chronicleMode)return DATA.order.includes(p.pokemon)&&p.moves.length===4&&p.moves.every(m=>{const card=hydrateMove(m);return !card.chronicle&&(!card.owner||card.owner===p.pokemon)});syncEvolutionLoadouts(p);return isLoadoutComplete(p)&&(p.evolutionLoadouts||[]).every(isLoadoutComplete)}
+function isComplete(p){if(!startingPokemonNames().includes(p?.pokemon))return false;if(!chronicleMode)return p.moves.length===4&&p.moves.every(m=>{const card=hydrateMove(m);return !card.chronicle&&(!card.owner||card.owner===p.pokemon)});syncEvolutionLoadouts(p);return isLoadoutComplete(p)&&(p.evolutionLoadouts||[]).every(isLoadoutComplete)}
 function cur(){return players[active]}
 function freshFighter(p,i,format=battleFormat,chronicle=chronicleMode){
  const meta=pokemonMeta(p.pokemon,chronicle);

@@ -18,6 +18,10 @@ Enable Chronicle during setup for Legacy rules. Pikachu, Bulbasaur, and Squirtle
 
 Surfing Pikachu can use every other Pikachu version’s move cards, while Surfing Pikachu cards remain exclusive to Surfing Pikachu. Evolution stages remain separate, and Devolve remains restricted to evolution loadouts. Selecting Devolve for Flareon, Jolteon, or Vaporeon in an Eevee build opens the next evolution loadout automatically, with up to three different evolution forms total. An unfinished alternate is reopened instead of duplicated, and Devolve returns to the original Eevee and its selected moves. Both 2026 and 1997 Eevee choices are supported. Modern mode retains each Pokémon’s own modern move pool.
 
+Evolution-only Chronicle cards cannot start a loadout or occupy a League party slot on their own. Select Evolve on their preceding Pokémon to unlock the matching next stage; Charizard requires Charmeleon’s Evolve after Charmander’s Evolve. Eevee keeps its Devolve-enabled alternate forms. The rule follows the current published Evolve targets, and 2026 cards without an evolution prerequisite remain available under their own format. Older standalone evolution builds are retained but cannot start a new battle until corrected; an in-progress battle can still be resumed.
+
+Run `node check-evolution-gating.cjs` to verify starting choices, chained prerequisites, invalid selections, saved builds, refreshed catalogues and both League formats.
+
 Run `node check-eevee-devolve.cjs` to validate automatic alternate loadout opening, Eevee edition compatibility, saved builds and battle transitions.
 
 Run `python3 build-site.py`, `node check-card-refresh.cjs`, `node check-legacy.cjs`, `node check-pikachu-versions.cjs`, and `node check-league.mjs` to validate move sharing, form restrictions, saved loadouts, and shared-card battle effects.
