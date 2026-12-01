@@ -10,7 +10,17 @@ function verifyPNG(bytes,digest,git=false){
  if(!Buffer.from([137,80,78,71,13,10,26,10]).equals(bytes.subarray(0,8))||(git?blobHash(bytes):hash(bytes))!==digest)throw Error('Card PNG checksum mismatch');
  return bytes;
 }
+// Local Card Creator stand-in for the 2026 Ivysaur character card.
+const ivysaurArtPath='database/cards/characards/interim/ESC01-002_ivysaur.png';
+function includeIvysaurArt(listing){
+ if(!listing.truncated && Array.isArray(listing.tree) && !listing.tree.some(entry=>
+   entry.type==='blob' && /^database\/cards\/characards\/(?:[^/]+\/)*ESC01-002(?:_[^/]+)?\.png$/.test(entry.path))){
+  listing.tree.push({type:'blob',path:ivysaurArtPath,sha:'0810f8af9f877c70dcb812b4a310f267d673d311'});
+ }
+ return listing;
+}
 async function request(url,kind='json'){
+ if(kind==='bytes' && url.endsWith('/'+ivysaurArtPath))return fs.readFile(path.join(__dirname,'ESC01-002_ivysaur.png'));
  for(let attempt=0;attempt<3;attempt++){
   try{
    const headers={};if(url.startsWith('https://api.github.com/')&&process.env.GITHUB_TOKEN)headers.Authorization='Bearer '+process.env.GITHUB_TOKEN;
@@ -24,7 +34,7 @@ async function pool(items,workers,job){let next=0;const results=await Promise.al
 async function modernCatalogue(get=request){
  const commit=await get('https://api.github.com/repos/'+modernSource.REPO+'/commits/main');
  if(!/^[a-f0-9]{40}$/.test(commit.sha))throw Error('Invalid PlakoroDB commit');
- const tree=await get('https://api.github.com/repos/'+modernSource.REPO+'/git/trees/'+commit.sha+'?recursive=1');tree.sha=commit.sha;
+ const tree=await get('https://api.github.com/repos/'+modernSource.REPO+'/git/trees/'+commit.sha+'?recursive=1');tree.sha=commit.sha;includeIvysaurArt(tree);
  const texts={};await pool(modernSource.textPaths(tree),4,async p=>{texts[p]=await get(modernSource.RAW+commit.sha+'/'+p,'text');});
  return modernSource.parse(tree,texts);
 }
