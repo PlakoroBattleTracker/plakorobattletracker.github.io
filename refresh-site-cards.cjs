@@ -12,35 +12,14 @@ function verifyPNG(bytes,digest,git=false){
  if(!Buffer.from([137,80,78,71,13,10,26,10]).equals(bytes.subarray(0,8))||(git?blobHash(bytes):hash(bytes))!==digest)throw Error('Card PNG checksum mismatch');
  return bytes;
 }
-// Local Card Creator stand-in for the 2026 Ivysaur character card.
-const ivysaurMoveArt = new Map([
- ['ESW01-005', '291ec0a19907192f1aa04dcf263cd95231f8982b'],
- ['ESW01-006', 'ee805ef5a1672c2d188fbe7c3b2349d65400b0e2'],
- ['ESW01-007', 'e072486ae0c54de0f8deb4706b6867c42347f03c'],
- ['ESW01-008', '4f90cdb44dcc06536dc2391773df8a130753ad01'],
-]);
-const ivysaurArtPath='database/cards/characards/interim/ESC01-002_ivysaur.png';
-function includeIvysaurArt(listing){
- if(!listing.truncated && Array.isArray(listing.tree) && !listing.tree.some(entry=>
-   entry.type==='blob' && /^database\/cards\/characards\/(?:[^/]+\/)*ESC01-002(?:_[^/]+)?\.png$/.test(entry.path))){
-  listing.tree.push({type:'blob',path:ivysaurArtPath,sha:'f55562a81e5f549f90681e1f11ce44261764fcd0'});
- }
- if(!listing.truncated && Array.isArray(listing.tree)){
-  for(const [code,sha] of ivysaurMoveArt){
-   if(!listing.tree.some(entry=>entry.type==='blob' && entry.path.startsWith('database/cards/wazacards/') && entry.path.endsWith('/'+code+'.png'))){
-    listing.tree.push({type:'blob',path:'database/cards/wazacards/interim/'+code+'.png',sha});
-   }
-  }
- }
- return listing;
+// Only publish this evolution set when all five PNGs exist in PlakoroDB.
+function availableIvysaurSet(listing){
+ const codes=new Set(['ESC01-002','ESW01-005','ESW01-006','ESW01-007','ESW01-008']);
+ const codeOf=entry=>entry.type==='blob' && entry.path.match(/^database\/cards\/(?:chara|waza)cards\/(?:[^/]+\/)*((?:ESC|ESW)01-\d+)(?:_[^/]*)?\.png$/)?.[1];
+ const found=new Set(listing.tree.map(codeOf));
+ if([...codes].some(code=>!found.has(code)))listing.tree=listing.tree.filter(entry=>!codes.has(codeOf(entry)));
 }
 async function request(url,kind='json'){
- if(kind==='bytes' && url.endsWith('/'+ivysaurArtPath))return fs.readFile(path.join(__dirname,'ESC01-002_ivysaur.png'));
- if(kind==='bytes'){
-  const match=/\/database\/cards\/wazacards\/interim\/(ESW01-00[5-8])\.png$/.exec(url);
-  if(match){const code=match[1];return fs.readFile(path.join(__dirname,code+'.png'));}
- }
-
  for(let attempt=0;attempt<3;attempt++){
   try{
    const headers={};if(url.startsWith('https://api.github.com/')&&process.env.GITHUB_TOKEN)headers.Authorization='Bearer '+process.env.GITHUB_TOKEN;
@@ -54,7 +33,7 @@ async function pool(items,workers,job){let next=0;const results=await Promise.al
 async function modernCatalogue(get=request){
  const commit=await get('https://api.github.com/repos/'+modernSource.REPO+'/commits/main');
  if(!/^[a-f0-9]{40}$/.test(commit.sha))throw Error('Invalid PlakoroDB commit');
- const tree=await get('https://api.github.com/repos/'+modernSource.REPO+'/git/trees/'+commit.sha+'?recursive=1');tree.sha=commit.sha;includeIvysaurArt(tree);
+ const tree=await get('https://api.github.com/repos/'+modernSource.REPO+'/git/trees/'+commit.sha+'?recursive=1');tree.sha=commit.sha;availableIvysaurSet(tree);
  const texts={};await pool(modernSource.textPaths(tree),4,async p=>{texts[p]=await get(modernSource.RAW+commit.sha+'/'+p,'text');});
  return playableModern(modernSource,tree,texts);
 }
