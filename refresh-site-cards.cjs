@@ -1,7 +1,9 @@
+const installEvokoro=require('./evokoro.cjs');
 /* Build-time, unattended refresh. Only a complete, verified artifact is deployed. */
 'use strict';
 const fs=require('node:fs/promises'),path=require('node:path'),vm=require('node:vm'),crypto=require('node:crypto');
 const modernSource=require('./plakorodb-source.js'),battleSource=require('./chronicle-source.js'),published=require('./published-updates.js');
+const playableModern=require('./playable-modern.cjs');
 const ROOT=__dirname,FEED='https://plakoro-public-card-feed.rusty-grass1.chatgpt.site/api/chronicle';
 const hash=b=>crypto.createHash('sha256').update(b).digest('hex');
 const blobHash=b=>crypto.createHash('sha1').update(Buffer.from('blob '+b.length+'\0')).update(b).digest('hex');
@@ -54,7 +56,7 @@ async function modernCatalogue(get=request){
  if(!/^[a-f0-9]{40}$/.test(commit.sha))throw Error('Invalid PlakoroDB commit');
  const tree=await get('https://api.github.com/repos/'+modernSource.REPO+'/git/trees/'+commit.sha+'?recursive=1');tree.sha=commit.sha;includeIvysaurArt(tree);
  const texts={};await pool(modernSource.textPaths(tree),4,async p=>{texts[p]=await get(modernSource.RAW+commit.sha+'/'+p,'text');});
- return modernSource.parse(tree,texts);
+ return playableModern(modernSource,tree,texts);
 }
 async function chronicleCatalogue(get=request,pause=sleep,now=Date.now){
  const deadline=now()+18*60*1000;let previous='',stalled=0;
@@ -74,7 +76,16 @@ async function chronicleCatalogue(get=request,pause=sleep,now=Date.now){
  throw Error('Chronicle scan exceeded the publication time limit');
 }
 async function build({output=path.join(ROOT,'_site'),cache=path.join(ROOT,'.card-cache'),reportPath=path.join(ROOT,'card-sync-status.json'),get=request,modern,chronicle}={}){
- if(!modern||!chronicle){const fetched=await Promise.all([modernCatalogue(get),chronicleCatalogue(get)]);[modern,chronicle]=fetched;}
+ let retained=false;
+ if(!modern||!chronicle){
+  const originalCards=chronicleCatalogue(get).catch(async error=>{
+   const old=published.validate(await get('https://plakorobattletracker.github.io/published-catalogue.json'));
+   retained=true;
+   console.warn('Retaining verified Chronicle publication '+old.chronicle.revision+': '+error.message);
+   return old.chronicle;
+  });
+  [modern,chronicle]=await Promise.all([modernCatalogue(get),originalCards]);
+ }
  modernSource.validate(modern);battleSource.catalogue(chronicle,modern.characters.map(p=>p.name));
  const assets={},unique=new Map(),directory=path.join(output,'published-cards');await fs.mkdir(directory,{recursive:true});await fs.mkdir(cache,{recursive:true});
  // Keep previously published image URLs valid for already-open battles.
@@ -90,10 +101,22 @@ async function build({output=path.join(ROOT,'_site'),cache=path.join(ROOT,'.card
  }
  await pool(modernSource.assets(modern),4,async a=>{assets[a.key]=await image(a.key,a.sha,a.url,true);});
  for(const c of published.cards(chronicle)){
+  if(retained){
+   if(!/^published-cards\/[a-f0-9]{64}\.png$/.test(c.image))throw Error('Invalid archived card path');
+   if(!unique.has(c.image))unique.set(c.image,[]);
+   unique.get(c.image).push(c);continue;
+  }
   if(!/^drive:[A-Za-z0-9_-]+$/.test(c.image)||c.image!=='drive:'+c.driveId||!new RegExp('^'+c.driveId+':[a-f0-9]{64}$').test(c.imageSha))throw Error('Invalid Chronicle image reference');
   if(!unique.has(c.imageSha))unique.set(c.imageSha,[]);unique.get(c.imageSha).push(c);
  }
  await pool([...unique.values()],2,async targets=>{
+  if(retained){
+   const key=targets[0].image,digest=key.slice('published-cards/'.length,-4);
+   const url='https://plakorobattletracker.github.io/'+key;
+   const result=await image(key,digest,url);
+   for(const card of targets)if(/^(?:OG[CW]|OCW)\d+(?:-\d+)+$/.test(card.code||card.id||''))assets[battleSource.imagePath(card)]=result;
+   return;
+  }
   const c=targets[0],digest=c.imageSha.slice(c.driveId.length+1),key=/^(?:OG[CW]|OCW)\d+(?:-\d+)+$/.test(c.code||c.id||'')?battleSource.imagePath(c):'chronicle-cards/'+c.driveId+'.png';
   const result=await image(key,digest,FEED+'?action=asset&format=png&id='+encodeURIComponent(c.driveId)+'&revision='+digest);
   for(const card of targets){card.image=result;if(/^(?:OG[CW]|OCW)\d+(?:-\d+)+$/.test(card.code||card.id||''))assets[battleSource.imagePath(card)]=result;}
@@ -104,6 +127,7 @@ async function build({output=path.join(ROOT,'_site'),cache=path.join(ROOT,'.card
  await fs.writeFile(path.join(output,'published-catalogue.js'),'window.PUBLISHED_CARDS='+JSON.stringify(snapshot).replace(/</g,'\\u003c')+';\n');
  // Version every runtime file, including the bootstrap snapshot. The fresh
  // same-origin JSON check also handles an old index served by a browser/CDN.
+ await installEvokoro(output);
  const index=await fs.readFile(path.join(output,'index.html'),'utf8'),versions={};
  for(const [,file]of index.matchAll(/(?:src|href)="([A-Za-z0-9-]+\.(?:js|css))(?:\?[^" ]*)?"/g))versions[file]=hash(await fs.readFile(path.join(output,file))).slice(0,16);
  await fs.writeFile(path.join(output,'index.html'),index.replace(/(src|href)="([A-Za-z0-9-]+\.(?:js|css))(?:\?[^" ]*)?"/g,(_,attr,file)=>`${attr}="${file}?v=${versions[file]}"`));
