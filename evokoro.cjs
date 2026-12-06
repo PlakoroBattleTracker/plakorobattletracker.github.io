@@ -13,6 +13,17 @@ async function installEvokoro(directory) {
   }
 
   await edit('engine.js', [
+    ['function isMoveDisabled(f,m){', `function isEvolutionMove(move){
+ return move?.action==='evolve'||/^(?:evolve|evolution(?: chance)?)[!！]?$/i.test(move?.name?.trim()||'');
+}
+function repeatsEvolution(f,move){
+ if(!isEvolutionMove(move))return false;
+ if(isEvolutionMove({name:f.lastMove}))return true;
+ // Older battles clear the name on evolution but retain the printed card ID.
+ return !!f.lastMoveCode&&isEvolutionMove(ALL_MOVES.find(card=>moveId(card)===f.lastMoveCode));
+}
+function isMoveDisabled(f,m){if(repeatsEvolution(f,m))return true;`],
+
     ['if(m.action){', `if(m.evokoroFaces){
   r.questions.push({kind:'evokoro',title:'Roll the Evolution Die',detail:'4 faces show Evolution and 2 show Fail. Roll here or enter your physical die result.'});
   r.extraEvolutionTurn=/take 1 more turn/i.test(ce?.text||'');
