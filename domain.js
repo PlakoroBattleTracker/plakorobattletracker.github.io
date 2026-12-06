@@ -39,15 +39,22 @@ function movesForPokemon(name,isEvolutionLoadout=false){
 function evolutionOnlyNames(legacy=chronicleMode){
  // Use the current catalogue, so newly published evolution cards follow the
  // same rule automatically. Edition-specific targets stay separate.
- return new Set(legacy?Object.values(CHRONICLE_DB.movePools).flat().filter(m=>m.action==='evolve').flatMap(m=>m.targets||[]):[]);
+ const moves=DATA.order.flatMap(n=>DATA.pokemon[n].moves).concat(legacy?Object.values(CHRONICLE_DB.movePools).flat():[]);
+ return new Set(moves.filter(m=>m.action==='evolve').flatMap(m=>m.targets||[]));
 }
 function startingPokemonNames(legacy=chronicleMode){const evolved=evolutionOnlyNames(legacy);return (legacy?allChronicleNames():DATA.order).filter(name=>!evolved.has(name))}
 function startingLoadoutError(p){return p?.pokemon&&evolutionOnlyNames().has(p.pokemon)?'Choose its preceding Pokémon and select Evolve to unlock this form.':''}
-function hasTrigger(loadout){return (loadout?.moves||[]).map(hydrateMove).find(m=>m?.action==='evolve'&&sharesLegacyMoves(loadout?.pokemon,m.owner))||null}
+function hasTrigger(loadout){
+ const move=(loadout?.moves||[]).map(hydrateMove).find(m=>m?.action==='evolve'&&sharesLegacyMoves(loadout?.pokemon,m.owner));
+ if(!move||(!chronicleMode&&move.chronicle))return null;
+ if(!move.evokoroFaces)return move;
+ const names=chronicleMode?allChronicleNames():DATA.order;
+ return {...move,targets:names.filter(name=>move.targets.some(target=>legacyNameKey(target)===legacyNameKey(name)))};
+}
 function loadoutPokemonOptions(p,index=-1){
  if(index<0)return startingPokemonNames();
  const loads=p?.evolutionLoadouts||[];
- if(!chronicleMode||!startingPokemonNames().includes(p?.pokemon)||!Number.isInteger(index)||index>=loads.length)return [];
+ if(!startingPokemonNames().includes(p?.pokemon)||!Number.isInteger(index)||index>=loads.length)return [];
  if(loads[index]?.kind==='eevee-alternate')return index>0&&allowsEeveeAlternates(p)?availableEeveeForms(p,loads[index]):[];
  for(let i=0;i<=index;i++){
   const previous=i?loads[i-1]:p,targets=(hasTrigger(previous)?.targets||[]).filter(name=>allChronicleNames().includes(name));
@@ -91,7 +98,6 @@ function removeEeveeAlternate(index){
  p.evolutionLoadouts.splice(index,1);renderBuilder();
 }
 function syncEvolutionLoadouts(p){
- if(!chronicleMode)return;
  const old=Array.isArray(p.evolutionLoadouts)?p.evolutionLoadouts:[],next=[];
  const eeveeTargets=eeveeEvolutionTargets(p);
  let src=p;
@@ -247,11 +253,11 @@ function setupError(){
  }
  return '';
 }
-function isComplete(p){if(!startingPokemonNames().includes(p?.pokemon))return false;if(!chronicleMode)return p.moves.length===4&&p.moves.every(m=>{const card=hydrateMove(m);return !card.chronicle&&(!card.owner||card.owner===p.pokemon)});syncEvolutionLoadouts(p);return isLoadoutComplete(p)&&(p.evolutionLoadouts||[]).every(isLoadoutComplete)}
+function isComplete(p){if(!startingPokemonNames().includes(p?.pokemon))return false;syncEvolutionLoadouts(p);if(!chronicleMode)return [p,...p.evolutionLoadouts].every(l=>DATA.order.includes(l.pokemon)&&isLoadoutComplete(l)&&l.moves.every(m=>DATA.pokemon[l.pokemon].moves.some(card=>moveId(card)===moveId(m))));return isLoadoutComplete(p)&&(p.evolutionLoadouts||[]).every(isLoadoutComplete)}
 function cur(){return players[active]}
 function freshFighter(p,i,format=battleFormat,chronicle=chronicleMode){
  const meta=pokemonMeta(p.pokemon,chronicle);
- const loads=[{pokemon:p.pokemon,moves:p.moves.map(hydrateMove)},...(chronicle?p.evolutionLoadouts||[]:[]).map(l=>({pokemon:l.pokemon,moves:l.moves.map(hydrateMove)}))];
+ const loads=[{pokemon:p.pokemon,moves:p.moves.map(hydrateMove)},...(p.evolutionLoadouts||[]).map(l=>({pokemon:l.pokemon,moves:l.moves.map(hydrateMove)}))];
  return {...formatDefinition(format).units[i],playerIndex:i,chronicle:!!chronicle,pokemon:p.pokemon,moves:p.moves.map(m=>hydrateMove({...m})),loadouts:loads,loadoutIndex:0,turnsTaken:0,baseEnergyDice:null,hp:meta.hp,maxHp:meta.hp,lastMove:null,lastMoveFailed:false,energyMod:0,charBlocked:false,incomingMod:0,incomingSet:null,bannedMoves:[],ko:false};
 }
 function makeBattleState(fighters,format,chronicle){return {pokemonChoicesVersion:POKEMON_CHOICES_VERSION,format,chronicle,phase:'chooseFirst',fighters,activeController:null,lastActiveUnits:{},lastTargetIndex:null,turnIndex:null,turnNumber:0,targetIndex:null,selectedMove:null,log:[],winner:null,winnerTeam:null,repeat:false,snapshot:null}}
@@ -361,7 +367,7 @@ function transitionChoices(f,m){
  // Devolve returns to the Eevee that owns this build, regardless of which
  // Eevee edition the shared original move card names as its target.
  if(isEeveeDevolve(m)&&isEevee(f.loadouts[0]?.pokemon))return f.loadoutIndex!==0&&isLoadoutComplete(f.loadouts[0])?[0]:[];
- const matches=f.loadouts.map((l,i)=>({l,i})).filter(({l,i})=>i!==f.loadoutIndex&&m.targets?.includes(l.pokemon)&&isLoadoutComplete(l));
+ const matches=f.loadouts.map((l,i)=>({l,i})).filter(({l,i})=>i!==f.loadoutIndex&&(m.targets?.includes(l.pokemon)||m.evokoroFaces&&m.targets.some(n=>legacyNameKey(n)===legacyNameKey(l.pokemon)))&&isLoadoutComplete(l));
  if(m.action==='devolve')return matches.length?[matches[0].i]:[];
  if(isEevee(f.pokemon)){
   const seen=new Set();return matches.filter(({l})=>{if(seen.has(l.pokemon))return false;seen.add(l.pokemon);return true}).map(({i})=>i);
@@ -373,6 +379,8 @@ function applyChronicleTransition(f,m,chosenIndex){
  if(!choices.includes(ni))return false;
  const n=f.loadouts[ni];f.loadoutIndex=ni;f.pokemon=n.pokemon;f.moves=n.moves.map(hydrateMove);
  const meta=fighterMeta(f);f.maxHp=m.maxHp||meta.hp||120;
- f.hp=Math.min(f.maxHp,f.hp);if(m.energyDice!=null)f.baseEnergyDice=m.energyDice;
+ f.hp=Math.min(f.maxHp,f.hp);if(DATA.order.includes(n.pokemon)&&m.action==='evolve')f.baseEnergyDice=(f.baseEnergyDice??3)+1;
+ else if(m.energyDice!=null)f.baseEnergyDice=m.energyDice;
+ else if(m.evokoroFaces&&['kadabra','charizard','venusaur','blastoise','flareon','jolteon','vaporeon'].includes(legacyNameKey(n.pokemon)))f.baseEnergyDice=(f.baseEnergyDice??3)+1;
  f.lastMove=null;f.bannedMoves=[];addLog(`${fighterLabel(f)} switched to ${pokemonLabel(f.pokemon)} via ${m.name}.`);return true;
 }
