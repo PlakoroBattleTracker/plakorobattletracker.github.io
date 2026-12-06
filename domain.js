@@ -316,10 +316,19 @@ function finishFormatTurn(ai,ti){
  battle.lastActiveUnits[f.controller]=ai;if(isRoyaleFormat(battle.format))battle.lastTargetIndex=ti;
  battle.turnNumber++;startControllerTurn(nextController(f.controller));
 }
+function modernEvolutionBonus(f){
+ let count=0;
+ for(const member of battle.fighters){
+  if(member.controller!==f.controller||!member.loadoutIndex)continue;
+  const stages=isEevee(member.loadouts[0]?.pokemon)?[member.loadouts[member.loadoutIndex]]:member.loadouts.slice(1,member.loadoutIndex+1);
+  count+=stages.filter(stage=>DATA.order.includes(stage.pokemon)).length;
+ }
+ return count;
+}
 function energyDiceFor(f){
- if(battle.borrowedMove&&f===battle.fighters[battle.turnIndex])return Math.max(0,(battle.borrowDice??3)+(battle.borrowEnergy||0));
+ if(battle.borrowedMove&&f===battle.fighters[battle.turnIndex])return Math.max(0,(battle.borrowDice??3)+(battle.borrowEnergy||0)+modernEvolutionBonus(f));
  const base=(battle.format==='single'||battle.format==='league-single')?(battle.turnNumber===0?2:3):isRoyaleFormat(battle.format)?(f.turnsTaken===0?2:3):3;
- return Math.max(0,(f.baseEnergyDice??base)+(f.energyMod||0));
+ return Math.max(0,(f.baseEnergyDice??base)+(f.energyMod||0)+modernEvolutionBonus(f));
 }
 function checkBattleWinner(){
  const alive=isLeagueFormat(battle.format)?leagueSurvivors():living(),teams=[...new Set(alive.map(i=>battle.fighters[i].team))];
@@ -379,8 +388,9 @@ function applyChronicleTransition(f,m,chosenIndex){
  if(!choices.includes(ni))return false;
  const n=f.loadouts[ni];f.loadoutIndex=ni;f.pokemon=n.pokemon;f.moves=n.moves.map(hydrateMove);
  const meta=fighterMeta(f);f.maxHp=m.maxHp||meta.hp||120;
- f.hp=Math.min(f.maxHp,f.hp);if(DATA.order.includes(n.pokemon)&&m.action==='evolve')f.baseEnergyDice=(f.baseEnergyDice??3)+1;
- else if(m.energyDice!=null)f.baseEnergyDice=m.energyDice;
- else if(m.evokoroFaces&&['kadabra','charizard','venusaur','blastoise','flareon','jolteon','vaporeon'].includes(legacyNameKey(n.pokemon)))f.baseEnergyDice=(f.baseEnergyDice??3)+1;
+ f.hp=Math.min(f.maxHp,f.hp);if(!DATA.order.includes(n.pokemon)){
+  if(m.energyDice!=null)f.baseEnergyDice=m.energyDice;
+  else if(m.evokoroFaces&&['kadabra','charizard','venusaur','blastoise','flareon','jolteon','vaporeon'].includes(legacyNameKey(n.pokemon)))f.baseEnergyDice=4;
+ }
  f.lastMove=null;f.bannedMoves=[];addLog(`${fighterLabel(f)} switched to ${pokemonLabel(f.pokemon)} via ${m.name}.`);return true;
 }
