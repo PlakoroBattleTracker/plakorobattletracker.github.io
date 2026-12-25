@@ -260,7 +260,7 @@ function freshFighter(p,i,format=battleFormat,chronicle=chronicleMode){
  const loads=[{pokemon:p.pokemon,moves:p.moves.map(hydrateMove)},...(p.evolutionLoadouts||[]).map(l=>({pokemon:l.pokemon,moves:l.moves.map(hydrateMove)}))];
  return {...formatDefinition(format).units[i],playerIndex:i,chronicle:!!chronicle,pokemon:p.pokemon,moves:p.moves.map(m=>hydrateMove({...m})),loadouts:loads,loadoutIndex:0,turnsTaken:0,baseEnergyDice:null,hp:meta.hp,maxHp:meta.hp,lastMove:null,lastMoveFailed:false,energyMod:0,charBlocked:false,incomingMod:0,incomingSet:null,bannedMoves:[],ko:false};
 }
-function makeBattleState(fighters,format,chronicle){return {pokemonChoicesVersion:POKEMON_CHOICES_VERSION,format,chronicle,phase:'chooseFirst',fighters,activeController:null,lastActiveUnits:{},lastTargetIndex:null,turnIndex:null,turnNumber:0,targetIndex:null,selectedMove:null,log:[],winner:null,winnerTeam:null,repeat:false,snapshot:null}}
+function makeBattleState(fighters,format,chronicle){return {pokemonChoicesVersion:POKEMON_CHOICES_VERSION,format,chronicle,phase:'chooseFirst',fighters,activeController:null,lastActiveUnits:{},lastTargetIndex:null,turnIndex:null,turnNumber:0,targetIndex:null,selectedMove:null,charakoroEffects:[],charakoroRoll:null,log:[],winner:null,winnerTeam:null,repeat:false,snapshot:null}}
 
 function newBattle(){if(isLeagueFormat())return newLeagueBattle();if(setupError())return null;return makeBattleState(players.map((p,i)=>freshFighter(p,i)),battleFormat,chronicleMode)}
 function rematchBattle(){
@@ -303,7 +303,7 @@ function startControllerTurn(controller){
  battle.activeController=controller;const choices=availableAttackers(controller);
  battle.turnIndex=choices.length===1?choices[0]:null;battle.phase=choices.length===1?'turn':'chooseAttacker';
  battle.targetIndex=null;battle.selectedMove=null;battle.transitionTarget=null;
- battle.borrowedMove=null;battle.borrowEnergy=null;battle.borrowDice=null;
+ battle.borrowedMove=null;battle.borrowEnergy=null;battle.borrowDice=null;battle.charakoroRoll=null;
  consumeSkippedTurn();
 }
 function consumeSkippedTurn(){
@@ -313,6 +313,7 @@ function consumeSkippedTurn(){
 }
 function finishFormatTurn(ai,ti){
  const f=battle.fighters[ai];f.turnsTaken++;
+ battle.charakoroEffects=(battle.charakoroEffects||[]).filter(e=>e.controller!==f.controller||e.armedTurn>=battle.turnNumber);
  battle.lastActiveUnits[f.controller]=ai;if(isRoyaleFormat(battle.format))battle.lastTargetIndex=ti;
  battle.turnNumber++;startControllerTurn(nextController(f.controller));
 }

@@ -12,6 +12,14 @@ This release includes 184 original Legacy moves and 15 original Pokémon cards, 
 
 Saved battles and loadouts stay in the browser where they were created. Saves on another website origin are separate.
 
+## Next-turn Charakoro effects
+
+When a move such as Cinder Cloud succeeds, the affected trainer is asked for their final Charakoro result when resolving an attack on their next turn. The tracker applies the positions printed on the card, restricts Character Die bonuses to the reported result, and records the reason when an attack fails. Sleep Powder, Sleepy Song, Psycho Barrier and Fluffy Flight use the same next-turn handling. Damage prevention leaves other attack effects intact.
+
+The condition follows the trainer through Doubles and League switches, checks each repeated attack, and expires after that trainer’s next turn. Saved battles and Undo retain the condition. Fixed positions, unavailable Charakoro, allowed rerolls and Energy Shortage are respected.
+
+Run `node check-next-turn-charakoro.cjs` to verify these turn boundaries, card triggers and saved battle flows.
+
 ## Legacy move sharing
 
 Enable Chronicle during setup for Legacy rules. Pikachu, Bulbasaur, and Squirtle each have separate 2026 and 1997 choices with their respective artwork and printed stats. Each species shares its move pool across both editions in Legacy. Saves made before a species was split retain the card they previously used; later saves preserve the selected edition. Normal, Strong, and Legendary versions of the same Pokémon share move cards in both directions. Pikachu can select Strong Pikachu cards, and Strong Pikachu can select Pikachu cards. Cards retain their original artwork, names, effects, and identifiers.

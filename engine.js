@@ -9,6 +9,34 @@ function effectText(text){return text.replace(/charakoro|characcoro/gi,'characor
  .replace(/reduce the number of enekoro your opponent rolls? on their next turn by ((?:an additional )?\d+)/gi,"On your opponent's next turn, reduce the number of enekoro they roll by $1")
  .replace(/heals an additional (\d+)/gi,'heals $1 additional');}
 function orientationAllowed(f,os){return !f.charBlocked&&(!f.fixedOrientation||os.includes(f.fixedOrientation))}
+const CHARAKORO_POSITIONS={standing:'Standing',handstand:'Handstand',back:'Back',down:'Down',left:'Left side',right:'Right side'};
+const CHARAKORO_TOKENS={st:'standing',hs:'handstand',ba:'back',do:'down',s1:'left',s2:'right'};
+// These effects belong to the targeted trainer's next turn, including a
+// different active Pokémon in Doubles or after a League switch.
+function turnCharakoroEffects(){
+ const a=battle?.fighters[battle.turnIndex];
+ return a?(battle.charakoroEffects||[]).filter(e=>e.controller===a.controller&&e.armedTurn<battle.turnNumber&&(e.kind==='fail'||e.protectedIndex===battle.targetIndex)):[];
+}
+function needsTurnCharakoroRoll(){return battle?.phase==='resolve'&&battle.charakoroRoll==null&&turnCharakoroEffects().length>0}
+function attackOrientationAllowed(f,os){return orientationAllowed(f,os)&&(battle.charakoroRoll==null||os.includes(battle.charakoroRoll))}
+function answerTurnCharakoro(value){
+ if(!needsTurnCharakoroRoll())return;
+ const a=battle.fighters[battle.turnIndex];
+ if(a.charBlocked?value!=='blocked':!Object.hasOwn(CHARAKORO_POSITIONS,value)||!orientationAllowed(a,[value]))return;
+ battle.charakoroRoll=value;
+ const failed=turnCharakoroEffects().find(e=>e.kind==='fail'&&e.orientations.includes(value));
+ if(failed){commitOutcome(true,failed.source+' — attack failed');return;}
+ saveBattle();render();
+}
+function parseTurnCharakoroEffects(text,r){
+ r.turnRollEffects=[];
+ return text.replace(/(?:On|During) (?:the|your) opponent['’]?s? next turn,?\s*if (?:the|their) characoro (?:rolls|lands on)\s*([^,]+),\s*([^.]*)\.?/gi,(whole,positions,effect)=>{
+  const orientations=[...new Set([...positions.matchAll(/\{(st|hs|ba|do|s1|s2)\}/gi)].map(m=>CHARAKORO_TOKENS[m[1].toLowerCase()]))];
+  const kind=/(?:attack|move) fails/i.test(effect)?'fail':/prevent all damage.*this Pok[eé]mon|you do not take damage/i.test(effect)?'shield':null;
+  if(!orientations.length||!kind)return whole;
+  r.turnRollEffects.push({kind,orientations});return '';
+ });
+}
 function activeText(text,a,t){
  return text.replace(/If the opponent is a \{([A-Z])\} type, ([^.]+)\./gi,(_,type,e)=>fighterMeta(t).type===PlakoroSource.TYPES[type]?e+'.':'')
  .replace(/If this Pokémon was not damaged by an attack during your opponent's last turn, ([^.]+)\./gi,(_,e)=>a.lastAttackDamage===0?e+'.':'')
@@ -36,6 +64,8 @@ function buildOutcome(a,t,m,outcome=-1){
  const r={damage:baseAttackDamage(a,t,m),selfDamage:0,heal:0,selfEnergy:0,enemyEnergy:0,defense:0,nullify:false,blockChar:false,fixedEnemy:null,fixedSelf:null,attackBonus:0,repeat:false,questions:[],answers:[],ban:[],outcome,transition:null};
  r.weaknessPending=!m.baseDamage&&m.type===fighterMeta(t).weakness&&!/isn't affected by Weakness/i.test(m.effect);
  let text=effectText(activeText([m.effect,ce?.text].filter(Boolean).join(' '),a,t)).replace(/in crease/gi,'increase');
+ text=parseTurnCharakoroEffects(text,r);
+ if(turnCharakoroEffects().some(e=>e.kind==='shield'&&e.orientations.includes(battle.charakoroRoll)))r.preventDamage=true;
  // Variable effects each receive a physical-dice prompt. Remove those clauses
  // before parsing flat bonuses so they can never be applied twice.
  if(m.code==='OGW27-1-06'){
@@ -168,18 +198,18 @@ function outcomeDamage(r,t){const d=t.incomingSet!=null?t.incomingSet:Math.max(0
 function selectAttack(index){
  const a=battle.fighters[battle.turnIndex],m=canonical(a.moves[index]);
  if(isMoveDisabled(a,m)||!legalTargets().includes(battle.targetIndex))return;
- battle.selectedMove=index;battle.borrowedMove=null;battle.phase='resolve';battle.pending=null;saveBattle();render();
+ battle.selectedMove=index;battle.borrowedMove=null;battle.phase='resolve';battle.pending=null;battle.charakoroRoll=null;saveBattle();render();
 }
 function isMoveDisabled(f,m){if(m.maxUserHp!=null&&f.hp>m.maxUserHp)return true;if(f.forcedMove)return moveId(m)!==f.forcedMove;return (m.special&&(f.usedSpecialMoves||[]).includes(moveId(m)))||(!battle.repeat&&(f.lastMove===m.name||(f.bannedMoves||[]).some(v=>v===moveId(m)||v===m.name)))}
 function chooseOutcome(index){
- if(battle.phase!=='resolve'||battle.pending)return;
+ if(battle.phase!=='resolve'||battle.pending||needsTurnCharakoroRoll())return;
  const a=battle.fighters[battle.turnIndex],t=battle.fighters[battle.targetIndex],m=selectedBattleMove();
- if(index<0&&m.requiredOrientations){commitOutcome(true);return}
- if(index>=0&&!orientationAllowed(a,m.outcomes[index]?.orientations||[]))return;
+ if(index<0&&m.requiredOrientations){commitOutcome(true,'Character Die missed');return}
+ if(index>=0&&!attackOrientationAllowed(a,m.outcomes[index]?.orientations||[]))return;
  if(m.action&&!transitionChoices(a,m).length)return;
  battle.pending=buildOutcome(a,t,m,index);saveBattle();continueResolution();
 }
-function continueResolution(){if(battle.pending.forcedFail)commitOutcome(true);else if(battle.pending.questions.length)render();else commitOutcome(false)}
+function continueResolution(){if(battle.pending.forcedFail)commitOutcome(true,'Psycho Barrier — attack failed');else if(battle.pending.questions.length)render();else commitOutcome(false)}
 function answerQuestion(value){
  const r=battle.pending,q=r?.questions[0];if(!q)return;
  if(q.kind==='count'){
@@ -190,17 +220,17 @@ function answerQuestion(value){
  }else if(q.kind==='orientation'){if(!q.options.includes(value))return;r.fixedSelf=value}
  else if(q.kind==='ban'){if(!q.options.includes(value)||r.ban.includes(value))return;r.ban.push(value);q.remaining--;q.options=q.options.filter(x=>x!==value);if(q.remaining>0&&q.options.length){saveBattle();render();return}}
  else if(q.kind==='evolution'){value=Number(value);if(!q.options.includes(value))return;r.transition=value}
- else if(q.kind==='barrier'){if(!q.options.includes(value))return;if(battle.fighters[battle.turnIndex].failureOrientations.includes(value)){commitOutcome(true);return}}
+ else if(q.kind==='barrier'){if(!q.options.includes(value))return;if(battle.fighters[battle.turnIndex].failureOrientations.includes(value)){commitOutcome(true,'Psycho Barrier — attack failed');return}}
  else if(q.kind==='force-move'){if(!q.options.includes(value))return;r.forceMove=value}
  else if(q.kind==='side-shield'){if(!q.options.includes(value))return;r.preventDamage=['left','right'].includes(value)}
  else if(q.kind==='notice'){if(value!=='done')return}
  r.questions.shift();saveBattle();continueResolution();
 }
-function snapshotBattle(){const s=clone(battle);s.snapshot=null;s.pending=null;s.phase='turn';s.selectedMove=null;s.repeat=false;s.chain=null;return s}
-function commitOutcome(failed){
+function snapshotBattle(){const s=clone(battle);s.snapshot=null;s.pending=null;s.charakoroRoll=null;s.phase='turn';s.selectedMove=null;s.repeat=false;s.chain=null;return s}
+function commitOutcome(failed,failureReason='Energy Shortage'){
  if(!battle||battle.phase!=='resolve')return;
  const ai=battle.turnIndex,ti=battle.targetIndex,a=battle.fighters[ai],t=battle.fighters[ti],m=selectedBattleMove();
- const r=failed?null:battle.pending;if(!failed&&(!r||r.questions.length))return;
+ const r=failed?null:battle.pending;if(!failed&&(!r||r.questions.length||needsTurnCharakoroRoll()))return;
  if(r&&r.prophecyRoll!=null){const hit=r.prediction===r.prophecyRoll&&r.prophecyRoll>0;r.damage+=hit?r.prophecyRoll*20+(r.weaknessPending?20:0):0;r.selfDamage+=r.prophecyRoll*r.prophecyRecoil}
  if(!battle.repeat)battle.snapshot=snapshotBattle();
  const damage=failed?0:outcomeDamage(r,t),wasRepeat=!!battle.repeat;
@@ -227,11 +257,12 @@ function commitOutcome(failed){
   if(r.energySymbols){a.energySymbols=(a.energySymbols||0)+r.energySymbols;a.symbolType=r.symbolType}
   if(r.thresholdShield!=null)a.incomingThreshold=r.thresholdShield;if(r.sideShield)a.sideShield=true;
   if(r.forceMove)t.forcedMove=r.forceMove;if(r.rerolls)a.rerolls=r.rerolls;if(r.rerollEnemy)t.rerollEnergy=r.rerollEnemy;
+  for(const effect of r.turnRollEffects||[])(battle.charakoroEffects??=[]).push({...effect,source:m.name,controller:t.controller,protectedIndex:ai,armedTurn:battle.turnNumber});
  }
  for(const f of battle.fighters)f.ko=f.hp<=0;
  const effectLabel=r?.outcome>=0?m.outcomes[r.outcome].orientations.join(' / '):'move only';
- addLog(`${fighterLabel(a)} · ${m.name}: ${failed?'Energy Shortage':damage+' damage · '+effectLabel}${r?.heal?' · healed '+r.heal:''}${r?.selfDamage?' · recoil '+r.selfDamage:''}.`);
- battle.pending=null;
+ addLog(`${fighterLabel(a)} · ${m.name}: ${failed?failureReason:damage+' damage · '+effectLabel}${battle.charakoroRoll?' · Charakoro: '+(CHARAKORO_POSITIONS[battle.charakoroRoll]||'no roll'):''}${r?.heal?' · healed '+r.heal:''}${r?.selfDamage?' · recoil '+r.selfDamage:''}.`);
+ battle.pending=null;battle.charakoroRoll=null;
  const hit=(battle.chain?.hits||0)+1;
  battle.chain={hits:hit,total:(battle.chain?.total||0)+damage};
  if(checkBattleWinner()){
@@ -242,10 +273,10 @@ function commitOutcome(failed){
  else if(r?.repeat){battle.repeat=true;battle.phase='resolve'}
  else if(r?.repeatLimit&&hit<r.repeatLimit){battle.repeat=true;battle.phase=r.repeatRequired?'resolve':'repeatChoice'}
  else{battle.repeat=false;battle.chain=null;finishFormatTurn(ai,ti)}
- saveBattle();render();showImpact(ti,damage,failed);
+ saveBattle();render();showImpact(ti,damage,failed,failed?failureReason:null);
 }
 function borrowedMoveChoices(){const a=battle.fighters[battle.turnIndex],t=battle.fighters[battle.targetIndex];return t.moves.map(canonical).filter(m=>!m.action&&m.code!=='OGW27-004'&&!(m.special&&(a.usedSpecialMoves||[]).includes(moveId(m))))}
-function borrowMove(id){if(battle.phase!=='borrowMove')return;const m=borrowedMoveChoices().find(m=>moveId(m)===id);if(!m)return;battle.borrowedMove=m;battle.phase='resolve';battle.pending=null;saveBattle();render()}
+function borrowMove(id){if(battle.phase!=='borrowMove')return;const m=borrowedMoveChoices().find(m=>moveId(m)===id);if(!m)return;battle.borrowedMove=m;battle.phase='resolve';battle.pending=null;battle.charakoroRoll=null;saveBattle();render()}
 function finishBorrowedMove(){if(battle.phase!=='borrowMove')return;const ai=battle.turnIndex,ti=battle.targetIndex;battle.repeat=false;battle.chain=null;finishFormatTurn(ai,ti);saveBattle();render()}
 function finishRepeatedMove(){if(battle.phase!=='repeatChoice')return;const ai=battle.turnIndex,ti=battle.targetIndex;battle.repeat=false;battle.chain=null;finishFormatTurn(ai,ti);saveBattle();render()}
 function undoBattle(){if(!battle?.snapshot)return;battle=normalizeBattleLoadouts(clone(battle.snapshot));battle.pending=null;saveBattle();render()}
