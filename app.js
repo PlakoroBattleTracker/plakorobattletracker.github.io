@@ -42,12 +42,8 @@ function moveArtwork(move,combat=false){
  if(!m.sourceCheckRemoved)return image;
  // Keep the original title, artwork, cost and damage. Render editable effect
  // text below the title so annotations baked into an old PNG do not reappear.
- const primary=m.requiredOrientations?orientations(m.requiredOrientations):cardRich(m.effects[0]);
- const rows=m.effects.slice(1).flatMap(text=>{
-  if(!text)return [];
-  const dirs=m.requiredOrientations?[]:m.outcomes.find(o=>o.text===text)?.orientations||[];
-  return [`<span class="clean-card-row">${dirs.length?orientations(dirs):''}<span>${cardRich(text)}</span></span>`];
- }).join('');
+ const primary=m.requiredOrientations?orientations(m.requiredOrientations):cardRich(m.effect);
+ const rows=m.outcomes.map(o=>`<span class="clean-card-row">${m.requiredOrientations?'':orientations(o.orientations)}<span>${cardRich(o.text)}</span></span>`).join('')+(m.requiredOrientations&&m.effect?`<span class="clean-card-row">${cardRich(m.effect)}</span>`:'');
  const number=m.code.replace(/^OG_(\d+(?:-\d+)+)_.+$/,'OG$1');
  return `<span class="clean-card" role="img" aria-label="${esc(m.name)} card"><span class="clean-card-header">${image}</span><span class="clean-card-body" style="--card-type:${({normal:'#bbadae',psychic:'#a2158a',fighting:'#ff8100',fire:'#ed1644',water:'#1688cd',grass:'#44a044',lightning:'#e3aa13'})[m.type]||'#555'}">${primary?`<span class="clean-card-primary">${primary}</span>`:''}<span class="clean-card-rows">${rows}</span><small class="clean-card-number">${esc(number)}</small></span></span>`;
 }

@@ -46,6 +46,8 @@ async function main(){
   assert.equal(cleanText('SOURCE CHECK: On your next turn, add {P} to your results; the number added is unverified.'),'On your next turn, add {P} to your results.');
   assert.equal(cleanText('SOURCE CHECK: Cost is {W}{W} or {W}{W}{W}. Each player rolls 12 chibi Charakoro.'),'Each player rolls 12 chibi Charakoro.');
   assert.equal(cleanText('If this move fails, this Pokémon takes 10 damage.'),'If this move fails, this Pokémon takes 10 damage.');
+  const noteOnly=global.ChronicleBattle.move({code:'OG_36-05_Aerodactyl_Chomp',battle:{schema:1,fields:{mon_name:'Aerodactyl',move_name:'Chomp',type:5,damage:'4 ',move_text_1:'This move does 20 more damage.',move_1_facing_0:true,move_text_2:'SOURCE CHECK: The recipient of 10 damage is not verified.',move_2_facing_1:true}}});
+  assert.equal(noteOnly.baseDamage,40);assert.deepEqual(noteOnly.outcomes,[{text:'This move does 20 more damage.',orientations:['standing']},{text:'',orientations:['handstand']}],'removing a note preserves the source orientation and saved outcome index');
   assert.throws(()=>global.ChronicleBattle.imagePath({code:'OG_11-00_../../private'}));
   const evolve=global.ChronicleBattle.move({code:'OG_53-04_Kadabra_Evolve',battle:{schema:1,fields:{mon_name:'Kadabra',move_name:'Evolve',type:4,move_text_0:'Evolve Kadabra into Alakazam. Set its maximum HP to 160 and heal 20 damage from it. From your next turn onward, roll 4 Enekoro.'}}});
   assert.deepEqual(evolve.targets,['Alakazam']);assert.equal(evolve.maxHp,160);assert.equal(evolve.energyDice,4);

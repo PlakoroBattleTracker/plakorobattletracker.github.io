@@ -44,7 +44,7 @@
    m.requiredOrientations=dirs;m.outcomes=[{text:effects[1],orientations:dirs}];m.effect=effects.slice(2).filter(e=>e&&!e.startsWith('Special Move:')).join(' ');
   }else{
    const unconditional=effects[0]?[effects[0]]:[];
-   for(let i=1;i<4;i++)if(effects[i]){const dirs=FACINGS.filter((_,j)=>d[`move_${i}_facing_${j}`]);if(dirs.length)m.outcomes.push({text:effects[i],orientations:dirs});else unconditional.push(effects[i]);}
+   for(let i=1;i<4;i++)if(originalEffects[i]){const dirs=FACINGS.filter((_,j)=>d[`move_${i}_facing_${j}`]);if(dirs.length)m.outcomes.push({text:effects[i],orientations:dirs});else if(effects[i])unconditional.push(effects[i]);}
    m.effect=unconditional.join(' ');
   }
   const text=effects.join(' '),failure=text.match(/If this moves? fails, this pokemon takes (\d+) damage/i);
