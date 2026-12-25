@@ -56,7 +56,7 @@
 .clean-card .effect-icons{display:inline-flex;vertical-align:middle;flex-shrink:0;gap:.8cqi}
 .clean-card .ori-icon,.clean-card .type-icon{display:inline-block;vertical-align:middle;width:4.3cqi;height:4.3cqi;max-width:none;max-height:none;border-radius:0}
 .clean-card-primary>.effect-icons .ori-icon{width:5.3cqi;height:5.3cqi}
-.clean-card-number{position:absolute;right:1.5cqi;bottom:2.5cqi;writing-mode:vertical-rl;transform:rotate(180deg);font-size:2.1cqi;letter-spacing:.2cqi;color:#aaa;font-weight:400}
+.clean-card-number{position:absolute;right:1.5cqw;bottom:2.5cqw;writing-mode:vertical-rl;transform:rotate(180deg);font-size:2.1cqw;letter-spacing:.2cqw;color:#aaa;font-weight:400}
 .battle-moves .source-card,.attack-label.source-attack{container-type:size}
 .battle-moves .clean-card{width:min(100%,calc((100cqh - 20px)*606/311))}
 .source-attack .clean-card{width:min(100%,calc(100cqh*606/311))}
