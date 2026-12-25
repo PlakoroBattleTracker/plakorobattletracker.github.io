@@ -93,12 +93,12 @@ async function build({output=path.join(ROOT,'_site'),cache=path.join(ROOT,'.card
    const key=targets[0].image,digest=key.slice('published-cards/'.length,-4);
    const url='https://plakorobattletracker.github.io/'+key;
    const result=await image(key,digest,url);
-   for(const card of targets)if(/^(?:OG[CW]|OCW)\d+(?:-\d+)+$/.test(card.code||card.id||''))assets[battleSource.imagePath(card)]=result;
+   for(const card of targets)if(battleSource.isImageCard(card))assets[battleSource.imagePath(card)]=result;
    return;
   }
-  const c=targets[0],digest=c.imageSha.slice(c.driveId.length+1),key=/^(?:OG[CW]|OCW)\d+(?:-\d+)+$/.test(c.code||c.id||'')?battleSource.imagePath(c):'chronicle-cards/'+c.driveId+'.png';
+  const c=targets[0],digest=c.imageSha.slice(c.driveId.length+1),key=battleSource.isImageCard(c)?battleSource.imagePath(c):'chronicle-cards/'+c.driveId+'.png';
   const result=await image(key,digest,FEED+'?action=asset&format=png&id='+encodeURIComponent(c.driveId)+'&revision='+digest);
-  for(const card of targets){card.image=result;if(/^(?:OG[CW]|OCW)\d+(?:-\d+)+$/.test(card.code||card.id||''))assets[battleSource.imagePath(card)]=result;}
+  for(const card of targets){card.image=result;if(battleSource.isImageCard(card))assets[battleSource.imagePath(card)]=result;}
  });
  const revision=hash(JSON.stringify([modern.sha,chronicle.revision,Object.entries(assets).sort(([a],[b])=>a.localeCompare(b))]));
  const snapshot=published.validate({schema:1,revision,publishedAt:new Date().toISOString(),modern,chronicle,assets});

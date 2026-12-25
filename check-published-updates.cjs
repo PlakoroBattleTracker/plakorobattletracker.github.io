@@ -8,6 +8,8 @@ function clock(){let id=0;const timers=new Map();return {timers,setTimeout:(fn,m
 async function fixture(){
  const c=vm.createContext({window:{}});vm.runInContext(await read('data.js'),c);vm.runInContext(await read('chronicle-bundle.js'),c);
  const modern=plain(vm.runInContext('PLAKORO_BUNDLE',c)),chronicle=plain(c.window.CHRONICLE_DATA);
+ const legacy={year:1997,edition:'OG',sourceUrl:chronicle.source};
+ chronicle.pokemon.push({...legacy,id:'1997-scyther-11',code:'OG_11-00_Scyther_Scyther',cardKind:'pokemon',name:'Scyther',driveId:'legacy_scyther_character',battle:{schema:1,fields:{mon_name:'Scyther',hp:'12 ',type:0,weakness_visible:false}},moves:[{...legacy,id:'OG_11-1-00_Scyther_Aerial_Ace',code:'OG_11-1-00_Scyther_Aerial_Ace',cardKind:'move',owner:'Scyther',driveId:'legacy_scyther_aerialace',battle:{schema:1,fields:{mon_name:'Scyther',move_name:'Aerial Ace',type:0,damage:'2',move_text_1:'Attack succeeds.',move_1_facing_0:true}}}]});
  for(const x of [...modern.characters,...modern.moves])x.imageSha=builder.blobHash(png);
  for(const x of updates.cards(chronicle)){x.image='drive:'+x.driveId;x.imageSha=x.driveId+':'+digest;}
  return {modern,chronicle};
@@ -34,7 +36,10 @@ async function main(){
   const input=await fixture(),output=path.join(temp,'site');await fs.mkdir(output);const index=await read('index.html');await fs.writeFile(path.join(output,'index.html'),index);
   for(const [,file]of index.matchAll(/(?:src|href)="([A-Za-z0-9-]+\.(?:js|css))(?:\?[^" ]*)?"/g))await fs.writeFile(path.join(output,file),await read(file));
   const snapshot=await builder.build({...plain(input),output,cache:path.join(temp,'cache'),reportPath:path.join(temp,'report.json'),get:async(url,kind)=>{assert.equal(kind,'bytes');return png;}});
-  assert.equal(snapshot.modern.characters.length,23);assert.equal(snapshot.chronicle.pokemon.length,15);
+  assert.equal(snapshot.modern.characters.length,23);assert.equal(snapshot.chronicle.pokemon.length,16);
+  const restored=global.ChronicleBattle.catalogue(snapshot.chronicle,[]).pokemon.Scyther;
+  assert.equal(restored.pokemon.hp,120);assert.equal(restored.moves[0].code,'OG_11-1-00_Scyther_Aerial_Ace');assert.deepEqual(restored.moves[0].outcomes[0].orientations,['standing']);
+  assert.throws(()=>global.ChronicleBattle.imagePath({code:'OG_11-00_../../private'}));
   assert(!JSON.stringify(snapshot).includes('drive:'));assert(!JSON.stringify(snapshot).includes('data:image'));
   for(const file of new Set(Object.values(snapshot.assets)))assert.deepEqual(await fs.readFile(path.join(output,file)),png);
   assert((await fs.readFile(path.join(output,'index.html'),'utf8')).includes('published-catalogue.js?v='));
@@ -43,6 +48,7 @@ async function main(){
   await assert.rejects(builder.chronicleCatalogue(async()=>({...plain(input.chronicle),complete:false})));
   let calls=0;const recovered=await builder.chronicleCatalogue(async()=>++calls===1?{source:input.chronicle.source,status:'scanning',phase:'cards',cards:2}:plain(input.chronicle),async()=>{});assert.equal(recovered.revision,input.chronicle.revision);
   const corrupt=plain(snapshot);delete corrupt.assets[corrupt.modern.characters[0].image];assert.throws(()=>updates.validate(corrupt));
+  const missingLegacy=plain(snapshot);delete missingLegacy.assets['chronicle/OG_11-1-00_Scyther_Aerial_Ace.png'];assert.throws(()=>updates.validate(missingLegacy),/Mismatched published Chronicle image/);
   // Initial, resumed and long-running visitors only fetch the published file.
   const timer=clock(),events=new EventTarget(),doc=new EventTarget();doc.hidden=false;
   let incoming=plain(snapshot),allowed=false,applied=0,requests=0,offline=false;

@@ -15,9 +15,10 @@
   if(Object.values(d).some(v=>!['string','number','boolean'].includes(typeof v)))throw fail('Invalid Chronicle battle metadata.');
   return d;
  }
+ function isImageCard(card){return /^(?:(?:OG[CW]|OCW)\d+(?:-\d+)+|OG_\d+(?:-\d+)+_[A-Za-z0-9_-]+)$/.test(card.code||card.id||'');}
  function imagePath(card){
   const code=card.code||card.id;
-  if(!/^(?:OG[CW]|OCW)\d+(?:-\d+)+$/.test(code))throw fail('Unexpected Chronicle card code.');
+  if(!isImageCard(card))throw fail('Unexpected Chronicle card code.');
   return (code.startsWith('OC')?'custom/':'chronicle/')+code+'.png';
  }
  function move(card){
@@ -51,7 +52,7 @@
   if(feed.source!==SOURCE)throw fail('Unexpected Chronicle source.');
   const modern=new Set(modernNames),pokemon={},movePools={},seen=new Set(),choices=new Map();
   for(const card of feed.pokemon){
-   if(!/^OGC/.test(card.code))continue;
+   if(!/^OGC/.test(card.code)&&!(card.edition==='OG'&&card.cardKind==='pokemon'&&isImageCard(card)))continue;
    const d=fields(card),species=name(d.mon_name),choice=modern.has(species)?species+' (1997)':species;
    let hp=Number(String(d.hp).trim());if(hp<30)hp*=10;
    if(!Number.isFinite(hp)||hp<=0||seen.has(card.code)||pokemon[choice])throw fail('Invalid or duplicate Chronicle Pokémon.');
@@ -59,7 +60,7 @@
    pokemon[choice]={pokemon:{name:choice,species,code:card.code,hp,type:TYPES[d.type],weakness:d.weakness_visible===false?'':TYPES[d.weakness]||'',image:imagePath(card),imageSha:card.imageSha,source:String(card.year||1997),sourceUrl:card.sourceUrl||SOURCE},moves:[]};
   }
   for(const card of [...feed.moves,...feed.pokemon.flatMap(p=>p.moves||[])]){
-   if(!/^OGW/.test(card.code)||seen.has(card.code))continue;
+   if((!/^OGW/.test(card.code)&&!(card.edition==='OG'&&card.cardKind==='move'&&isImageCard(card)))||seen.has(card.code))continue;
    seen.add(card.code);const m=move(card);(movePools[m.owner]??=[]).push(m);
   }
   for(const pool of Object.values(movePools))for(const m of pool){if(m.targets)m.targets=m.targets.map(t=>choices.get(t)||t);if(m.conditionalEvolution)m.conditionalEvolution=choices.get(m.conditionalEvolution)||m.conditionalEvolution;}
@@ -67,5 +68,5 @@
   if(!Object.keys(pokemon).length||!Object.values(movePools).flat().length)throw fail('The Chronicle update contains no usable cards.');
   return {pokemon,movePools,order:Object.keys(pokemon).filter(n=>!modern.has(n)),driveFolder:SOURCE,checked:(feed.checkedAt||feed.snapshotDate||'').slice(0,10),revision:feed.revision,note:feed.sourceNote||'Updated from Chronicle Drive.'};
  }
- const api={SOURCE,TYPES,FACINGS,name,move,catalogue,imagePath};root.ChronicleBattle=api;if(typeof module!=='undefined')module.exports=api;
+ const api={SOURCE,TYPES,FACINGS,name,move,catalogue,imagePath,isImageCard};root.ChronicleBattle=api;if(typeof module!=='undefined')module.exports=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

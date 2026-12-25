@@ -12,7 +12,7 @@
   for(const a of root.PlakoroSource.assets(c.modern))if(!path(c.assets[a.key]))throw Error('Missing published modern image');
   for(const card of cards(c.chronicle)){
    if(!path(card.image))throw Error('Missing published Chronicle image');
-   if(/^(?:OG[CW]|OCW)\d+(?:-\d+)+$/.test(card.code||card.id||'')&&c.assets[root.ChronicleBattle.imagePath(card)]!==card.image)throw Error('Mismatched published Chronicle image');
+   if(root.ChronicleBattle.isImageCard(card)&&c.assets[root.ChronicleBattle.imagePath(card)]!==card.image)throw Error('Mismatched published Chronicle image');
   }
   return c;
  }
