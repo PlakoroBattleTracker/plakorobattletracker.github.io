@@ -59,7 +59,7 @@ async function main(){
   const quickOutput=path.join(temp,'quick-site');await fs.mkdir(quickOutput);await fs.writeFile(path.join(quickOutput,'index.html'),index);
   for(const [,file]of index.matchAll(/(?:src|href)="([A-Za-z0-9-]+\.(?:js|css))(?:\?[^" ]*)?"/g))await fs.writeFile(path.join(quickOutput,file),await read(file));
   let publicationReads=0;
-  const quick=await builder.build({modern:plain(input.modern),refreshChronicle:false,output:quickOutput,cache:path.join(temp,'cache'),reportPath:path.join(temp,'quick-report.json'),get:async url=>{assert.equal(url,'https://plakorobattletracker.github.io/published-catalogue.json');publicationReads++;return plain(snapshot);}});
+  const quick=await builder.build({modern:plain(input.modern),refreshChronicle:false,output:quickOutput,cache:path.join(temp,'quick-cache'),reportPath:path.join(temp,'quick-report.json'),get:async(url,kind)=>{if(kind==='bytes'){assert(!url.includes('?action=sync'));return png;}assert.equal(url,'https://plakorobattletracker.github.io/published-catalogue.json');publicationReads++;return plain(snapshot);}});
   assert.equal(publicationReads,1);assert.equal(quick.chronicle.revision,snapshot.chronicle.revision);assert.deepEqual(quick.assets,snapshot.assets);
   // Never accept corrupt artwork or incomplete uploads as a publication.
   assert.throws(()=>builder.verifyPNG(Buffer.from('not png'),digest));assert.throws(()=>builder.verifyPNG(png,'0'.repeat(64)));
