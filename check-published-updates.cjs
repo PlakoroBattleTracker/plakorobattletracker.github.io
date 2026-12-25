@@ -9,7 +9,7 @@ async function fixture(){
  const c=vm.createContext({window:{}});vm.runInContext(await read('data.js'),c);vm.runInContext(await read('chronicle-bundle.js'),c);
  const modern=plain(vm.runInContext('PLAKORO_BUNDLE',c)),chronicle=plain(c.window.CHRONICLE_DATA);
  const legacy={year:1997,edition:'OG',sourceUrl:chronicle.source};
- chronicle.pokemon.push({...legacy,id:'1997-scyther-11',code:'OG_11-00_Scyther_Scyther',cardKind:'pokemon',name:'Scyther',driveId:'legacy_scyther_character',battle:{schema:1,fields:{mon_name:'Scyther',hp:'12 ',type:0,weakness_visible:false}},moves:[{...legacy,id:'OG_11-1-00_Scyther_Aerial_Ace',code:'OG_11-1-00_Scyther_Aerial_Ace',cardKind:'move',owner:'Scyther',driveId:'legacy_scyther_aerialace',battle:{schema:1,fields:{mon_name:'Scyther',move_name:'Aerial Ace',type:0,damage:'2',move_text_1:'Attack succeeds.',move_1_facing_0:true}}}]});
+ chronicle.pokemon.push({...legacy,id:'1997-scyther-11',code:'OG_11-00_Scyther_Scyther',cardKind:'pokemon',name:'Scyther',driveId:'legacy_scyther_character',battle:{schema:1,fields:{mon_name:'Scyther',hp:'12 ',type:0,weakness_visible:false}},moves:[{...legacy,id:'OG_11-1-00_Scyther_Aerial_Ace',code:'OG_11-1-00_Scyther_Aerial_Ace',cardKind:'move',owner:'Scyther',driveId:'legacy_scyther_aerialace',battle:{schema:1,fields:{mon_name:'Scyther',move_name:'Aerial Ace',type:0,damage:'2',move_text_1:'SOURCE CHECK: The required orientations are incomplete. Attack succeeds.',move_1_facing_0:true}}}]});
  for(const x of [...modern.characters,...modern.moves])x.imageSha=builder.blobHash(png);
  for(const x of updates.cards(chronicle)){x.image='drive:'+x.driveId;x.imageSha=x.driveId+':'+digest;}
  return {modern,chronicle};
@@ -39,6 +39,13 @@ async function main(){
   assert.equal(snapshot.modern.characters.length,23);assert.equal(snapshot.chronicle.pokemon.length,16);
   const restored=global.ChronicleBattle.catalogue(snapshot.chronicle,[]).pokemon.Scyther;
   assert.equal(restored.pokemon.hp,120);assert.equal(restored.moves[0].code,'OG_11-1-00_Scyther_Aerial_Ace');assert.deepEqual(restored.moves[0].outcomes[0].orientations,['standing']);
+  assert.equal(restored.moves[0].outcomes[0].text,'Attack succeeds.');assert.equal(restored.moves[0].baseDamage,20);assert(restored.moves[0].sourceCheckRemoved);
+  const cleanText=global.ChronicleBattle.cleanCardText;
+  assert.equal(cleanText('SOURCE CHECK: The required orientations are incomplete. On your next turn, you may roll your Charakoro before choosing your move. If that move succeeds, it does 10 less damage.'),'On your next turn, you may roll your Charakoro before choosing your move. If that move succeeds, it does 10 less damage.');
+  assert.equal(cleanText('SOURCE CHECK: This effect is not verified. SOURCE CHECK: This effect is not verified.'),'');
+  assert.equal(cleanText('SOURCE CHECK: On your next turn, add {P} to your results; the number added is unverified.'),'On your next turn, add {P} to your results.');
+  assert.equal(cleanText('SOURCE CHECK: Cost is {W}{W} or {W}{W}{W}. Each player rolls 12 chibi Charakoro.'),'Each player rolls 12 chibi Charakoro.');
+  assert.equal(cleanText('If this move fails, this Pokémon takes 10 damage.'),'If this move fails, this Pokémon takes 10 damage.');
   assert.throws(()=>global.ChronicleBattle.imagePath({code:'OG_11-00_../../private'}));
   const evolve=global.ChronicleBattle.move({code:'OG_53-04_Kadabra_Evolve',battle:{schema:1,fields:{mon_name:'Kadabra',move_name:'Evolve',type:4,move_text_0:'Evolve Kadabra into Alakazam. Set its maximum HP to 160 and heal 20 damage from it. From your next turn onward, roll 4 Enekoro.'}}});
   assert.deepEqual(evolve.targets,['Alakazam']);assert.equal(evolve.maxHp,160);assert.equal(evolve.energyDice,4);
@@ -67,6 +74,9 @@ async function main(){
   old.run("chronicleMode=true;players[0]={pokemon:'Eevee',moves:movesForPokemon('Eevee').filter(m=>!m.action).slice(0,4),evolutionLoadouts:[]};saveBuilds()");
   const oldCodes=old.run('JSON.stringify(players[0].moves.map(m=>m.code))');
   const fresh=await appBoot(snapshot,saved);
+  const cardMarkup=fresh.run("moveCard(ALL_MOVES.find(m=>m.code==='OG_11-1-00_Scyther_Aerial_Ace'),'pick-move',0)");
+  assert(cardMarkup.includes('clean-card-header')&&cardMarkup.includes('Attack succeeds.'));assert(!cardMarkup.includes('SOURCE CHECK'));
+  fresh.run("ui.preview=ALL_MOVES.find(m=>m.code==='OG_11-1-00_Scyther_Aerial_Ace')");assert(fresh.run('renderPreview()').includes('clean-card-header'));fresh.run('ui.preview=null');
   assert.equal(fresh.run('players[0].pokemon'),'Eevee');assert.equal(fresh.run('JSON.stringify(players[0].moves.map(m=>m.code))'),oldCodes);
   assert(fresh.run("allChronicleNames().includes('Pikachu')&&allChronicleNames().includes('Pikachu (1997)')"));assert.equal(fresh.run('appReady'),true);
   assert.equal(fresh.run("asset(DATA.pokemon.Eevee.pokemon.image)"),'published-cards/'+digest+'.png');

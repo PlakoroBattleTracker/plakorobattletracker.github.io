@@ -7,6 +7,17 @@
  const SYMBOLS={st:'standing',hs:'handstand',ba:'back',do:'down',s1:'left',s2:'right'};
  const ENERGIES={grass:'grass',fire:'fire',water:'water',electric:'lightning',psychic:'psychic',fighting:'fighting',dark:'dark',steel:'steel',flying:'flying',dragon:'dragon',normal:'normal'};
  const clean=s=>String(s??'').replace(/[?？]/g,'').replace(/\s+/g,' ').trim();
+ // Editorial review notes are not move effects. Keep the supplied rules,
+ // symbols and values, without guessing the parts the source left unresolved.
+ function cleanCardText(value){
+  const text=String(value||'').trim();
+  if(!/\bSOURCE\s+CHECK\s*:/i.test(text))return text;
+  return text.replace(/\bSOURCE\s+CHECK\s*:\s*/gi,'')
+   .replace(/\b(?:The required orientations are incomplete|The recipient of \d+ damage is not verified|The number of additional \{[A-Z]\} is unverified|This effect is not verified|Timing is ambiguous|Verify the original turn timing)\.\s*/gi,'')
+   .replace(/\bCost is \{W\}\{W\} or \{W\}\{W\}\{W\}\.\s*/gi,'')
+   .replace(/;\s*(?:verify whether it counts \{C\}, \{R\}, or both|the number added is unverified)\./gi,'.')
+   .replace(/\s+/g,' ').trim();
+ }
  const name=s=>clean(s).replace(/^Bulbasuar$/,'Bulbasaur');
  const fail=message=>Object.assign(Error(message),{retryable:false});
  function fields(card){
@@ -22,11 +33,12 @@
   return (code.startsWith('OC')?'custom/':'chronicle/')+code+'.png';
  }
  function move(card){
-  const d=fields(card),effects=Array.from({length:4},(_,i)=>String(d['move_text_'+i]||'').trim()),costs={};
+  const d=fields(card),originalEffects=Array.from({length:4},(_,i)=>String(d['move_text_'+i]||'').trim()),effects=originalEffects.map(cleanCardText),costs={};
   for(const [source,target]of Object.entries(ENERGIES)){const n=Number(d[source+'_energy']||0);if(!Number.isInteger(n)||n<0||n>99)throw fail('Invalid Chronicle energy cost.');if(n)costs[target]=n;}
   const damage=typeof d.damage==='string'?Number(d.damage.trim()||0):0;
   if(!Number.isFinite(damage)||damage<0||!clean(d.move_name))throw fail('Invalid Chronicle move.');
   const m={name:clean(d.move_name),code:card.code,owner:name(d.mon_name),image:imagePath(card),imageSha:card.imageSha,source:String(card.year||1997),sourceUrl:card.sourceUrl||SOURCE,chronicle:true,damage,baseDamage:damage*10,type:TYPES[d.type],energyCost:costs,energy:Object.entries(costs).flatMap(([t,n])=>Array(n).fill(t)),effects,effect:'',outcomes:[],special:effects.some(e=>/special move/i.test(e))};
+  if(effects.some((text,i)=>text!==originalEffects[i]))m.sourceCheckRemoved=true;
   if(/^(?:\{(?:st|hs|ba|do|s1|s2)\}\s*)+$/.test(effects[0])){
    const dirs=[...effects[0].matchAll(/\{(st|hs|ba|do|s1|s2)\}/g)].map(x=>SYMBOLS[x[1]]);
    m.requiredOrientations=dirs;m.outcomes=[{text:effects[1],orientations:dirs}];m.effect=effects.slice(2).filter(e=>e&&!e.startsWith('Special Move:')).join(' ');
@@ -68,5 +80,5 @@
   if(!Object.keys(pokemon).length||!Object.values(movePools).flat().length)throw fail('The Chronicle update contains no usable cards.');
   return {pokemon,movePools,order:Object.keys(pokemon).filter(n=>!modern.has(n)),driveFolder:SOURCE,checked:(feed.checkedAt||feed.snapshotDate||'').slice(0,10),revision:feed.revision,note:feed.sourceNote||'Updated from Chronicle Drive.'};
  }
- const api={SOURCE,TYPES,FACINGS,name,move,catalogue,imagePath,isImageCard};root.ChronicleBattle=api;if(typeof module!=='undefined')module.exports=api;
+ const api={SOURCE,TYPES,FACINGS,name,move,catalogue,imagePath,isImageCard,cleanCardText};root.ChronicleBattle=api;if(typeof module!=='undefined')module.exports=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
