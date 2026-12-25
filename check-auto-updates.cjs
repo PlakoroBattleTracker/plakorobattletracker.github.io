@@ -65,6 +65,17 @@ async function chronicle(){
  const corrupt=plain(feed);corrupt.revision='bad-revision';for(const card of c.ChronicleSync.cards(corrupt))card.imageSha=card.driveId+':'+('0'.repeat(64));
  c.fetch=async url=>new URL(url).searchParams.get('action')==='sync'?Response.json(corrupt):new Response(png,{headers:{'content-type':'image/png'}});
  await c.ChronicleSync.check(true);assert.match(c.ChronicleSync.status,/did not match/);assert.equal((await c.ChronicleSync.cache()).revision,newer.revision);
+ // Older source identifiers must hydrate offline artwork as well as the pool.
+ const legacy=plain(newer);legacy.revision='restored-legacy-names';
+ const character={...plain(legacy.pokemon[0].editions.OG),code:'OG_11-00_Scyther_Scyther',cardKind:'pokemon',name:'Scyther',hp:120,driveId:'legacy_scyther_character',image:'drive:legacy_scyther_character',imageSha:'legacy_scyther_character:'+sha,battle:{schema:1,fields:{mon_name:'Scyther',hp:'12 ',type:0,weakness_visible:false}}};
+ const scratch={...plain(changed),id:'OG_11-01_Scyther_Scratch',code:'OG_11-01_Scyther_Scratch',cardKind:'move',name:'Scratch',owner:'Scyther',driveId:'legacy_scyther_scratch',image:'drive:legacy_scyther_scratch',imageSha:'legacy_scyther_scratch:'+sha,battle:{schema:1,fields:{mon_name:'Scyther',move_name:'Scratch',damage:'2',type:0}}};
+ legacy.pokemon.push({...character,id:'1997-scyther-11',editions:{OG:character},moves:[scratch]});
+ const restored=boot();restored.run('chronicleMode=true');
+ restored.context.fetch=async url=>new URL(url).searchParams.get('action')==='sync'?Response.json(legacy):new Response(png,{headers:{'content-type':'image/png'}});
+ await restored.context.ChronicleSync.check(true);
+ assert(restored.run("startingPokemonNames().includes('Scyther')"));
+ for(const code of [character.code,scratch.code])assert.match(restored.run(`chronicleImages.get('chronicle/${code}.png')`),/^data:image\/png;base64,/);
+ assert.equal(restored.run("movesForPokemon('Scyther')[0].image"),'chronicle/OG_11-01_Scyther_Scratch.png');
  console.log('PASS: all 184 battle conversions, 15 original Pokémon, OG-only feed, separate editions, selected-card hydration, stable saved paths, partial/corrupt download rollback and deferred application.');
 }
 async function modern(){

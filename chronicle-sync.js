@@ -75,7 +75,8 @@ window.ChronicleSync=(()=>{
  async function localImage(image,signal){
   // The APK ships these exact images; copy their bytes into the new snapshot
   // instead of spending mobile data downloading unchanged cards again.
-  if(!/^(?:chronicle-cards\/[A-Za-z0-9_-]+|chronicle\/OG[CW][0-9-]+|custom\/OCW[0-9-]+)\.png$/.test(image))return null;
+  const code=typeof image==='string'?/^chronicle\/(.+)\.png$/.exec(image)?.[1]:null;
+  if(!/^(?:chronicle-cards\/[A-Za-z0-9_-]+|custom\/OCW[0-9-]+)\.png$/.test(image)&&!(code&&ChronicleBattle.isImageCard({code})))return null;
   const r=await fetch(image,{signal,credentials:'omit'});if(!r.ok)return null;
   const bytes=new Uint8Array(await r.arrayBuffer());let binary='';
   for(let at=0;at<bytes.length;at+=16384)binary+=String.fromCharCode(...bytes.subarray(at,at+16384));

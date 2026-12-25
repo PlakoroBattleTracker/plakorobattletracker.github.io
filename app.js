@@ -199,7 +199,7 @@ function applyModernCatalog(c,persist=true){
 function canApplyCardUpdates(){return !['pokemon','moves'].includes(ui.modal)&&(!isLeagueFormat()||leagueSetup.phase==='party'||battle?.phase==='winner')&&(!battle||battle.phase==='winner')}
 function applyChronicleCatalog(c,persist=true){
  const next=ChronicleBattle.catalogue(c,DATA.order),modern=new Set(DATA.order),byCode=new Map(Object.entries(next.pokemon).map(([n,b])=>[b.pokemon.code,n])),aliases=new Map();
- const images=new Map(ChronicleSync.cards(c).filter(x=>/^(?:OG[CW]|OCW)\d+(?:-\d+)+$/.test(x.code||x.id||'')).map(x=>[ChronicleBattle.imagePath(x),x.image]));
+ const images=new Map(ChronicleSync.cards(c).filter(ChronicleBattle.isImageCard).map(x=>[ChronicleBattle.imagePath(x),x.image]));
  for(const [n,b]of Object.entries(CHRONICLE_DB.pokemon)){const key=byCode.get(b.pokemon.code);if(key&&key!==n)aliases.set(n,key);}
  function rename(p){if(!p)return;if(aliases.has(p.pokemon))p.pokemon=aliases.get(p.pokemon);for(const l of [...(p.evolutionLoadouts||[]),...(p.loadouts||[])])rename(l);}
  if(chronicleMode)players.forEach(rename);
