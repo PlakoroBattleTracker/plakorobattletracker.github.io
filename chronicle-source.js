@@ -38,10 +38,10 @@
   const text=effects.join(' '),failure=text.match(/If this moves? fails, this pokemon takes (\d+) damage/i);
   if(failure)m.failureDamage=Number(failure[1]);
   if(['Evolve','Devolve'].includes(m.name)){
-   m.action=m.name.toLowerCase();const target=text.match(/(?:evolves?(?: it)?|evovles|Devolve this Pokemon) into ([^.]+)/i);
+   m.action=m.name.toLowerCase();const target=text.match(/\b(?:evolves?|evovles|devolve)\b[^.]*?\binto ([^.]+)/i);
    if(!target)throw fail('Missing Chronicle evolution target.');
    m.targets=target[1].split(/,\s*its maximum/i)[0].split(/,\s*(?:or\s+)?|\s+or\s+/).filter(x=>x.trim()).map(name).sort();
-   const hp=text.match(/Maximum HP becomes (\d+)/i),dice=text.match(/(?:Roll|rolls?) (\d+) enekoro/i);
+   const hp=text.match(/Maximum HP (?:becomes|to) (\d+)/i),dice=text.match(/(?:Roll|rolls?) (\d+) enekoro/i);
    if(hp)m.maxHp=Number(hp[1]);m.energyDice=dice?Number(dice[1]):m.maxHp===160?4:3;
   }
   const hpGate=text.match(/can only be used if your \w+ has (\d+) HP or less/i),conditional=text.match(/If Evolve failed on your last turn, this pokemon evolves into ([^.]+)/i);

@@ -40,6 +40,8 @@ async function main(){
   const restored=global.ChronicleBattle.catalogue(snapshot.chronicle,[]).pokemon.Scyther;
   assert.equal(restored.pokemon.hp,120);assert.equal(restored.moves[0].code,'OG_11-1-00_Scyther_Aerial_Ace');assert.deepEqual(restored.moves[0].outcomes[0].orientations,['standing']);
   assert.throws(()=>global.ChronicleBattle.imagePath({code:'OG_11-00_../../private'}));
+  const evolve=global.ChronicleBattle.move({code:'OG_53-04_Kadabra_Evolve',battle:{schema:1,fields:{mon_name:'Kadabra',move_name:'Evolve',type:4,move_text_0:'Evolve Kadabra into Alakazam. Set its maximum HP to 160 and heal 20 damage from it. From your next turn onward, roll 4 Enekoro.'}}});
+  assert.deepEqual(evolve.targets,['Alakazam']);assert.equal(evolve.maxHp,160);assert.equal(evolve.energyDice,4);
   assert(!JSON.stringify(snapshot).includes('drive:'));assert(!JSON.stringify(snapshot).includes('data:image'));
   for(const file of new Set(Object.values(snapshot.assets)))assert.deepEqual(await fs.readFile(path.join(output,file)),png);
   assert((await fs.readFile(path.join(output,'index.html'),'utf8')).includes('published-catalogue.js?v='));

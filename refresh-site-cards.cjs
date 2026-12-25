@@ -38,7 +38,7 @@ async function modernCatalogue(get=request){
  return playableModern(modernSource,tree,texts);
 }
 async function chronicleCatalogue(get=request,pause=sleep,now=Date.now){
- const deadline=now()+18*60*1000;let previous='',stalled=0;
+ const deadline=now()+45*60*1000;let previous='',stalled=0;
  while(now()<deadline){
   const d=await get(FEED+'?action=sync');
   if(d.source!==battleSource.SOURCE)throw Error('Unexpected Chronicle source folder');
