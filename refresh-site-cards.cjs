@@ -54,16 +54,21 @@ async function chronicleCatalogue(get=request,pause=sleep,now=Date.now){
  }
  throw Error('Chronicle scan exceeded the publication time limit');
 }
-async function build({output=path.join(ROOT,'_site'),cache=path.join(ROOT,'.card-cache'),reportPath=path.join(ROOT,'card-sync-status.json'),get=request,modern,chronicle}={}){
+async function build({output=path.join(ROOT,'_site'),cache=path.join(ROOT,'.card-cache'),reportPath=path.join(ROOT,'card-sync-status.json'),get=request,modern,chronicle,refreshChronicle=process.env.GITHUB_EVENT_NAME!=='push'}={}){
  let retained=false;
  if(!modern||!chronicle){
-  const originalCards=chronicleCatalogue(get).catch(async error=>{
+  const lastPublished=async()=>{
    const old=published.validate(await get('https://plakorobattletracker.github.io/published-catalogue.json'));
    retained=true;
-   console.warn('Retaining verified Chronicle publication '+old.chronicle.revision+': '+error.message);
+   console.log('Using verified Chronicle publication '+old.chronicle.revision);
    return old.chronicle;
-  });
-  [modern,chronicle]=await Promise.all([modernCatalogue(get),originalCards]);
+  };
+  // Interface fixes can ship with the complete catalogue already online.
+  // Scheduled and manually requested runs still finish a fresh Drive scan.
+  const originalCards=chronicle||(!refreshChronicle?lastPublished():chronicleCatalogue(get).catch(async error=>{
+   console.warn('Chronicle refresh deferred: '+error.message);return lastPublished();
+  }));
+  [modern,chronicle]=await Promise.all([modern||modernCatalogue(get),originalCards]);
  }
  modernSource.validate(modern);battleSource.catalogue(chronicle,modern.characters.map(p=>p.name));
  const assets={},unique=new Map(),directory=path.join(output,'published-cards');await fs.mkdir(directory,{recursive:true});await fs.mkdir(cache,{recursive:true});
