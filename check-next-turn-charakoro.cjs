@@ -1,5 +1,6 @@
 /* Printed PlakoroDB effects, checked December 24, 2026. No network needed. */
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const runtime=process.env.PLAKORO_RUNTIME_DIR||__dirname;
 const cards=[
  {
   "code": "EBW01-045",
@@ -129,9 +130,9 @@ function boot(saved=new Map()){
   document:{getElementById:id=>({stage,announcement})[id]||null,documentElement:{},createElement:()=>({remove(){}})},
   getComputedStyle:()=>({getPropertyValue:()=>0}),setTimeout(){},localStorage:{getItem:k=>saved.get(k)||null,setItem:(k,v)=>saved.set(k,v),removeItem:k=>saved.delete(k)},ChronicleSync:{maybeApply(){},start(){}}});
  const run=code=>vm.runInContext(code,context),json=code=>JSON.parse(run('JSON.stringify('+code+')'));
- for(const f of ['data.js','plakorodb-source.js','domain.js','engine.js','league.js'])run(fs.readFileSync(path.join(__dirname,f),'utf8'));
+ for(const f of ['data.js','plakorodb-source.js','domain.js','engine.js','league.js'])run(fs.readFileSync(path.join(runtime,f),'utf8'));
  run(`const PlakoroUpdates={create:()=>({catalog:PLAKORO_BUNDLE,asset(){},maybeApply(){},start(){}})};`);
- run(fs.readFileSync(path.join(__dirname,'app.js'),'utf8'));
+ run(fs.readFileSync(path.join(runtime,'app.js'),'utf8'));
  run(`const printedCards=${JSON.stringify(cards)};ALL_MOVES.splice(0,ALL_MOVES.length,...ALL_MOVES.filter(m=>!printedCards.some(c=>c.code===m.code)),...printedCards);
  const cinder=printedCards.find(m=>m.name==='Cinder Cloud');
  const basic={code:'TEST-BASIC',name:'Test attack',image:'test/basic.png',type:'normal',energy:[],baseDamage:30,effect:'',outcomes:[{orientations:['standing','left','right'],text:'This attack does 20 more damage.'},{orientations:['back'],text:'This Pokemon heals 10 HP.'}]};
@@ -187,6 +188,12 @@ b=boot();b.run('fixture("league-single");cast();beginLeagueSwitch();chooseLeague
 b=boot();b.run('fixture();battle.fighters[1].skipTurns=1;cast()');assert.equal(b.run('battle.charakoroEffects.length'),0,'a skipped turn consumes the effect');
 b=boot();b.run('fixture("team");battle.targetIndex=3;cast();activate(1);selectAttack(1)');assert(!b.run('needsTurnCharakoroRoll()'),'unrelated trainer is not affected');b.run('chooseOutcome(-1);activate(2);selectAttack(1);chooseOutcome(-1);activate(3);selectAttack(1)');assert(b.run('needsTurnCharakoroRoll()'),'intervening turns do not expire the effect');
 // Each repeated attack checks its own roll, and the condition lasts the full turn.
+b=boot();b.run('fixture();cast();startControllerTurn("b")');assert.equal(b.run('battle.charakoroEffects.length'),1,'resuming the same turn retains the condition');b.run('battle.turnNumber++;startControllerTurn("b");selectAttack(1)');assert(!b.run('needsTurnCharakoroRoll()'),'an extra turn does not inherit the previous turn’s condition');
+// Also exercise the published Evolution Die integration when installed.
+if(b.run('typeof isEvolutionMove==="function"')){
+ b=boot();b.run(`fixture();cast();battle.fighters[1].moves[1]={...basic,name:'Evolution Chance!',evokoroFaces:['evolution','evolution','evolution','evolution','fail','fail'],outcomes:[{orientations:['standing'],text:'Take 1 more turn. (Even if the evolution fails.)'}]};selectAttack(1)`);
+ b.click('turn-charakoro','standing');b.run('chooseOutcome(0)');assert.equal(b.run('battle.pending.questions[0].kind'),'evokoro');b.run('answerQuestion("fail")');assert.equal(b.run('battle.activeController'),'b');assert.equal(b.run('battle.turnNumber'),2);assert.equal(b.run('battle.charakoroEffects.length'),0);b.run('selectAttack(2)');assert(!b.run('needsTurnCharakoroRoll()'));
+}
 b=boot();b.run('fixture();cast();battle.fighters[1].moves[1]={...basic,effect:"You may use this move up to twice during your turn."};selectAttack(1)');b.click('turn-charakoro','standing');b.run('chooseOutcome(0)');assert.equal(b.run('battle.phase'),'repeatChoice');assert.equal(b.run('battle.charakoroEffects.length'),1);b.click('repeat-yes');assert(b.run('needsTurnCharakoroRoll()'));b.click('turn-charakoro','down');assert.equal(b.run('battle.fighters[0].hp'),450);assert.equal(b.run('battle.charakoroEffects.length'),0);
 // Other printed cards use their own trigger positions.
 for(const name of ['Sleep Powder','Sleepy Song']){b=boot();b.run(`fixture('single',printedCards.find(m=>m.name===${JSON.stringify(name)}));cast();selectAttack(1)`);assert.deepEqual(b.json('battle.charakoroEffects[0].orientations'),['down','left','right']);b.click('turn-charakoro','left');assert.equal(b.run('battle.fighters[0].hp'),500);}

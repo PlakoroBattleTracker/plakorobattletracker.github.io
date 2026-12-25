@@ -300,6 +300,10 @@ function nextController(controller){
  return null;
 }
 function startControllerTurn(controller){
+ // Evolution Chance can start another turn without finishFormatTurn.
+ // Remember the first affected turn so that extra turn cannot inherit it.
+ battle.charakoroEffects=(battle.charakoroEffects||[]).filter(e=>e.activeTurn==null||e.activeTurn===battle.turnNumber);
+ for(const e of battle.charakoroEffects)if(e.controller===controller&&e.armedTurn<battle.turnNumber)e.activeTurn=battle.turnNumber;
  battle.activeController=controller;const choices=availableAttackers(controller);
  battle.turnIndex=choices.length===1?choices[0]:null;battle.phase=choices.length===1?'turn':'chooseAttacker';
  battle.targetIndex=null;battle.selectedMove=null;battle.transitionTarget=null;
